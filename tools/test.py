@@ -37,9 +37,9 @@ for setting in manifest['settings']:
     if setting['type'] == 'secret':
         assert setting['default'] == ''
 assert next(s for s in manifest['settings'] if s['key'] == 'talkEnabled')['default'] is False
-assert [command['id'] for command in manifest['commands']] == ['show'], 'Exactly one menu action; retained show ID preserves host visibility choices'
+assert [command['id'] for command in manifest['commands']] == ['show', 'hide'], 'Retained show ID preserves host visibility choices; hide closes the viewer'
 assert manifest['id'] == 'protect-camera' and manifest['name'] == 'UniFi Protect Doorbell'
-assert manifest['commands'][0]['title'] == 'Open Protect doorbell'
+assert manifest['commands'][0]['title'] == 'Open Protect doorbell' and manifest['commands'][1]['title'] == 'Close Protect doorbell'
 assert manifest['minAndroidSdk'] == 26, 'AudioFocusRequest requires Android 8/API 26'
 # Source-level regression guards only: Android rendering is a separate device test.
 setup_source = (ROOT / 'src/net/protectsatellite/SetupView.java').read_text()

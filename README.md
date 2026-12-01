@@ -138,6 +138,10 @@ call `button.press` on that satellite's exposed plugin Open button. Use the
 actual entities from your installation. Add the satellite's supported screen-on
 action if needed. The plugin does not create automations or change dashboards.
 
+The **Close Protect doorbell** action closes the viewer, stopping playback and
+Talk, the same as its Close button. Expose it too to close the viewer from an
+automation, for example once the door has been opened.
+
 ## Security and limitations
 
 - HTTPS API requests use Android trust and hostname verification, or an explicitly
