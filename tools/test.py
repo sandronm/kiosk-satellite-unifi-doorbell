@@ -94,7 +94,8 @@ assert 'host.confirmSetup(' in remote_source and 'host.setupResult(' in remote_s
 assert 'StreamPlayer' not in remote_source and 'Talkback(' not in remote_source and 'haCall(' not in remote_source
 plugin_source = (ROOT / 'src/net/protectsatellite/ProtectPlugin.java').read_text()
 assert plugin_source.count('public void onThemeChanged(') == 2, 'Both overlays handle host theme changes'
-assert all(s not in plugin_source for s in ('DiagnosticRun', 'diagnose(', 'showWindow(', 'publishStatusTile(', 'host.log(')), 'No legacy debug commands or connection-test UI'
+assert all(s not in plugin_source for s in ('DiagnosticRun', 'diagnose(', 'showWindow(', 'publishStatusTile(')), 'No legacy debug commands or connection-test UI'
+assert [p.name for p in sorted((ROOT / 'src').rglob('*.java')) if '.log(' in p.read_text()] == ['PluginLog.java'], 'All logging goes through the redacting PluginLog'
 assert 'CallbackScope' in viewer_source and 'postPlayback(token,' in viewer_source
 assert 'playbackCallbacks.current(token)' in viewer_source and 'playbackCallbacks.next();' in viewer_source
 assert 'view == owner[0]' in plugin_source and 'setupView == owner[0]' in plugin_source, 'Old overlay callbacks cannot affect a replacement'

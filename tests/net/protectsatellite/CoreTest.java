@@ -95,6 +95,10 @@ public final class CoreTest {
         rejects(() -> Sdp.parse("m=video 0 RTP/AVP 96\na=control:track\n"), "missing RTP clock");
         rejects(() -> Sdp.hex("xy"), "bad hex"); check(Sdp.hex("1408")[0] == 20, "Codec hex");
         check(!Failures.describe(new IOException("rtsps://secret-token"), "safe fallback").contains("secret-token"), "Exception redaction");
+        check(PluginLog.clean("Stream rtsps://console:7441/secret-token?x=1 failed\nnext").equals("Stream <url> failed next"), "Log lines drop URLs and control characters");
+        check(PluginLog.clean(String.join("", Collections.nCopies(1200, "x"))).length() == 1000, "Log lines fit the host limit");
+        List<Sdp.Track> described = Sdp.parse("m=video 0 RTP/AVP 96\na=rtpmap:96 H264/90000\na=control:v\nm=audio 0 RTP/AVP 97\na=rtpmap:97 MPEG4-GENERIC/16000/1\na=control:a\n");
+        check(Sdp.summary(described).equals("video H264/90000, audio MPEG4-GENERIC/16000/1") && Sdp.summary(Collections.emptyList()).equals("no tracks"), "SDP diagnostics name codecs and clock rates only");
         check(DisplayText.singleLine("Bad\r\nerror", 80).equals("Bad  error"), "Display labels have no control characters");
         check(DisplayText.singleLine(String.join("", Collections.nCopies(100, "x")), 80).length() == 80, "Display labels fit the host limit");
         check(DisplayText.limit("short", 10).equals("short") && DisplayText.limit("123456789", 5).equals("1234…"), "Display text is bounded without changing short messages");

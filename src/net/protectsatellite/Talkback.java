@@ -23,6 +23,7 @@ final class Talkback implements AutoCloseable {
     private volatile NetworkCleanup.Task socketCleanup;
     private volatile AudioRecord recorder;
     private MediaCodec encoder; private boolean encoderStarted;
+    private int packets;
     Talkback(Context context, Settings settings, Listener listener) {
         this.context = context; this.settings = settings; this.listener = listener;
         deadline = System.nanoTime() + settings.talkLimit * 1_000_000_000L;
@@ -45,6 +46,7 @@ final class Talkback implements AutoCloseable {
             TalkSession session = new TalkSession(connection.talkback());
             if (!active()) return;
             InetAddress address = session.authenticatedDestination();
+            PluginLog.info("Talk session: " + (session.opus ? "Opus/RTP " : "AAC/UDP ") + session.rate + " Hz to " + address.getHostAddress() + ":" + session.port);
             if (!active()) return;
             if (!listener.destination(address.getHostAddress())) throw new IOException("Talkback settings changed or destination could not be saved; tap Talk to retry");
             if (!active()) return;
@@ -63,6 +65,7 @@ final class Talkback implements AutoCloseable {
             if (name == null) throw new IOException(session.opus
                 ? "Doorbell uses Opus talkback; Android 10 or newer is required"
                 : "No AAC encoder for the doorbell's talkback format");
+            PluginLog.info("Talk encoder " + name + " at " + rate + " Hz");
             encoder = MediaCodec.createByCodecName(name); encoder.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE); encoder.start(); encoderStarted = true;
             int minimum = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
             if (minimum <= 0) throw new IOException("Microphone does not support the negotiated sample rate");
@@ -109,7 +112,7 @@ final class Talkback implements AutoCloseable {
                         // Stop and send use the same gate: no audio send can begin after close returns.
                         synchronized (gate) {
                             if (!active()) return;
-                            udp.send(new DatagramPacket(packet, packet.length));
+                            udp.send(new DatagramPacket(packet, packet.length)); packets++;
                         }
                         if (!sent) { sent = true; listener.status("Sending microphone audio — " + (session.opus ? "Opus" : "AAC") + " — tap Talk to stop", false); }
                     } finally { encoder.releaseOutputBuffer(output, false); }
@@ -117,7 +120,10 @@ final class Talkback implements AutoCloseable {
             }
             if (!closed.get()) listener.status("Talk time limit reached", false);
         } catch (Exception e) {
-            if (!closed.get()) listener.status(Failures.describe(e, "Talkback failed; verify permissions, codec support and connectivity"), true);
+            if (!closed.get()) {
+                String reason = Failures.describe(e, "Talkback failed; verify permissions, codec support and connectivity");
+                PluginLog.failure("Talk failed", e, reason); listener.status(reason, true);
+            }
         } finally {
             close();
             synchronized (gate) {
@@ -128,6 +134,7 @@ final class Talkback implements AutoCloseable {
                 try { if (encoderStarted) encoder.stop(); } catch (RuntimeException ignored) {}
                 try { encoder.release(); } catch (RuntimeException ignored) {} encoder = null;
             }
+            PluginLog.info("Talk ended: " + packets + " packets sent");
             listener.finished();
         }
     }

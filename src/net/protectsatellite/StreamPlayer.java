@@ -51,6 +51,7 @@ final class StreamPlayer implements AutoCloseable {
             Protocol.Message description = request("DESCRIBE", url, "Accept: application/sdp\r\n");
             connecting = false; // SDP/codec errors are media errors, not connection failures.
             List<Sdp.Track> tracks = Sdp.parse(new String(description.body, "UTF-8"));
+            PluginLog.info("Stream " + url.getHost() + ":" + url.getPort() + " (" + settings.quality + ") offers " + Sdp.summary(tracks));
             URI base = url;
             if (description.headers.containsKey("content-base")) base = Sdp.control(url, description.headers.get("content-base"));
             boolean hasVideo = false, hasAudio = false; int channel = 0; String videoLabel = "";
@@ -60,6 +61,7 @@ final class StreamPlayer implements AutoCloseable {
                 if (!video && !audio) continue;
                 if (video) { Sdp.videoMime(track); videoLabel = track.codec; }
                 if (audio && !"MPEG4-GENERIC".equals(track.codec)) {
+                    PluginLog.info("Video only: listening codec " + track.codec + " is not supported");
                     listener.status("Video only: this stream's listening codec is not yet supported", false); continue;
                 }
                 Decoder decoder = new Decoder(track, video);
@@ -78,6 +80,7 @@ final class StreamPlayer implements AutoCloseable {
             }
             if (!hasVideo) throw new IOException("No compatible video track found");
             connecting = true; request("PLAY", base, "Range: npt=0.000-\r\n"); connecting = false;
+            PluginLog.info("Stream playing: " + videoLabel + " video" + (hasAudio ? " with AAC listening" : " without listening"));
             listener.status("Connected — " + videoLabel + " video" + (hasAudio ? " / AAC listening" : " (listening unavailable)"), false);
             long keepalive = System.nanoTime(); lastVideoFrame = keepalive;
             while (!closed.get()) {
@@ -90,12 +93,13 @@ final class StreamPlayer implements AutoCloseable {
                     boolean fallback = false;
                     for (Decoder decoder : decoders.values()) if (decoder.video && decoder.videoDecoder != null) fallback = decoder.videoDecoder.fallbackAfterStall();
                     if (!fallback) throw new IOException("Video decoder stalled or stream parameters/keyframe missing; try medium or low quality");
-                    lastVideoFrame = now; listener.decoderFallback();
+                    lastVideoFrame = now; PluginLog.info("Video decoder stalled; trying the next decoder"); listener.decoderFallback();
                 }
             }
         } catch (Exception e) {
             if (!closed.get()) {
                 String reason = Failures.describe(e, "Stream failed; verify network, TLS and selected codec");
+                PluginLog.failure("Stream stopped", e, reason);
                 listener.status(reason, true);
                 if (FailureRouting.setup(e, connecting)) listener.connectionFailed(reason);
                 else listener.failed();

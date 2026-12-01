@@ -22,6 +22,7 @@ public final class ProtectPlugin implements KioskPlugin {
     private final AtomicInteger generation = new AtomicInteger();
 
     public void start(PluginHost host, Map<String, Object> values) {
+        PluginLog.attach(host);
         this.host = host; settings = new Settings(values); this.values = new java.util.HashMap<>(values);
         locks = new HaLocks(host, new HaLocks.Listener() {
             public void changed(String state, boolean busy) { CameraView current = view; if (current != null) current.lockStatus(state, busy); }
@@ -40,6 +41,7 @@ public final class ProtectPlugin implements KioskPlugin {
         status("Settings saved");
     }
     public void execute(String command, Map<String, Object> arguments) {
+        PluginLog.info("Command " + command);
         if ("setup".equals(command)) { setup(""); return; } // Legacy internal alias, no separate menu action.
         if ("hide".equals(command)) { hide(); return; }
         if (!"show".equals(command)) throw new IllegalArgumentException("Unknown Protect plugin command");
@@ -153,7 +155,7 @@ public final class ProtectPlugin implements KioskPlugin {
     }
     public void stop() {
         // The SDK revokes host access before stop. Resource cleanup must not call it.
-        generation.incrementAndGet(); synchronized (configLock) { host = null; configRevision++; } remoteSetup.close();
+        generation.incrementAndGet(); synchronized (configLock) { PluginLog.detach(host); host = null; configRevision++; } remoteSetup.close();
         if (locks != null) locks.stop();
         SetupView setup = setupView; setupView = null;
         if (setup != null) { setup.cancelWork(); setup.post(setup::dispose); }

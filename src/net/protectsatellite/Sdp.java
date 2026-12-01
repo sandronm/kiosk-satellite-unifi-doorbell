@@ -45,6 +45,16 @@ final class Sdp {
             throw new IOException("Incomplete stream track description");
         return tracks;
     }
+    /** Codec names and clock rates only, for diagnostics. */
+    static String summary(List<Track> tracks) {
+        StringBuilder text = new StringBuilder();
+        for (Track track : tracks) {
+            if (text.length() > 0) text.append(", ");
+            text.append(track.kind).append(' ').append(track.codec.isEmpty() ? "unknown" : track.codec).append('/').append(track.rate);
+            if ("audio".equals(track.kind)) text.append('/').append(track.channels);
+        }
+        return text.length() == 0 ? "no tracks" : text.toString();
+    }
     static URI control(URI base, String value) throws IOException {
         try {
             URI u = value.startsWith("rtsp:") || value.startsWith("rtsps:") ? URI.create(value)

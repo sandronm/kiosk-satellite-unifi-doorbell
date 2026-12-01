@@ -8,7 +8,7 @@ import me.jxl.kiosk.plugins.*;
 /** Plugin lifecycle/remote trigger tests; never instantiate Android views or media. */
 final class PluginTest {
     static final class Host implements PluginHost {
-        final List<String> messages = new CopyOnWriteArrayList<>();
+        final List<String> messages = new CopyOnWriteArrayList<>(), logs = new CopyOnWriteArrayList<>();
         volatile Map<String, Object> saved;
         volatile OverlaySpec overlay;
         volatile String overlayKey;
@@ -18,7 +18,10 @@ final class PluginTest {
         public void hideWindow() { throw new AssertionError("No legacy diagnostic windows to close"); }
         public void showOverlay(String key, OverlaySpec spec, OverlayFactory factory) { overlay = spec; overlayKey = key; }
         public void hideOverlay(String key) { overlay = null; }
-        public void log(String text) { throw new AssertionError("Never log settings or secret-bearing exceptions"); }
+        public void log(String text) {
+            CoreTest.check(text.length() <= 1000 && !text.contains("test-only-key") && !text.contains("://") && !text.contains("secret"), "Logs never carry the API key, URLs or tokens");
+            logs.add(text);
+        }
     }
     static int run(Map<String, Object> connection) throws Exception {
         int checks = 0;
@@ -35,6 +38,7 @@ final class PluginTest {
             plugin.execute("show", Collections.emptyMap());
             if (!"camera".equals(h.overlayKey) || h.overlay == null || h.overlay.width() != OverlaySpec.FILL || h.overlay.height() != OverlaySpec.FILL || !h.overlay.closeOnBack())
                 throw new AssertionError("Camera must remain a full-screen dismissible overlay"); checks++;
+            if (!h.logs.contains("Command show")) throw new AssertionError("Commands are logged for diagnostics"); checks++;
             java.lang.reflect.Method openSetup = ProtectPlugin.class.getDeclaredMethod("setup", String.class, boolean.class); openSetup.setAccessible(true);
             openSetup.invoke(plugin, "", true);
             if (!"setup".equals(h.overlayKey)) throw new AssertionError("Viewer settings opens setup"); checks++;
