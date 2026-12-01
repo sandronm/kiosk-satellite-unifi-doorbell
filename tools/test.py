@@ -54,7 +54,7 @@ assert 'button("Close")' in viewer_source and 'button("Back")' not in viewer_sou
 assert 'MICROPHONE LIVE' not in viewer_source and 'private final TextView microphone' not in viewer_source
 assert 'ImageView.ScaleType.CENTER_INSIDE' in viewer_source and 'setCompoundDrawables' not in viewer_source
 assert 'theme.icon(name' in viewer_source and 'colorButton(talk, highlighted)' in viewer_source
-assert 'status.setVisibility(GONE)' in viewer_source and 'StatusMessages.shown(error, settings.statusMessages, statusError)' in viewer_source, 'Errors only, unless status messages are enabled'
+assert 'status.setVisibility(GONE)' in viewer_source and 'StatusMessages.shown(error, settings.statusMessages || forced, statusError)' in viewer_source, 'Errors only, unless status messages are enabled'
 assert 'if (!error) postDelayed(hideStatus, 4000);' in viewer_source and 'removeCallbacks(hideStatus)' in viewer_source, 'Information auto-hides; errors persist'
 assert next(s for s in manifest['settings'] if s['key'] == 'statusMessages')['default'] is False, 'Status messages are opt-in'
 assert 'doorLock.setVisibility(' in viewer_source and 'lockState' in viewer_source
@@ -62,7 +62,7 @@ assert next(s for s in manifest['settings'] if s['key'] == 'controls')['default'
 assert next(s for s in manifest['settings'] if s['key'] == 'sizing')['default'] == 'Stretch'
 assert next(s for s in manifest['settings'] if s['key'] == 'lockEntity')['type'] == 'entity'
 assert next(s for s in manifest['settings'] if s['key'] == 'lockEntity')['domain'] == 'lock'
-assert set(manifest['capabilities']) == {'overlay', 'host.read', 'ha'}
+assert set(manifest['capabilities']) == {'overlay', 'host.read', 'ha', 'host.control'}, 'host.control only wakes the screen for rings'
 fields = {s['key']: s for s in manifest['settings']}
 assert fields['connectionState']['default'] == 'unvalidated'
 for key in ('cameraId', 'quality', 'sizing', 'viewport', 'controls', 'autoClose', 'controlSize', 'startMuted', 'muteWhileTalking', 'talkEnabled', 'talkLimit', 'lockEntity', 'statusMessages', 'doorbells'):
@@ -72,10 +72,15 @@ for key in ('horizontal', 'vertical'):
 # Additional doorbells are optional rows; the top-level settings remain the default doorbell.
 assert fields['doorbells']['type'] == 'list' and fields['doorbells']['default'] == []
 row_fields = {f['key']: f for f in fields['doorbells']['fields']}
-assert list(row_fields) == ['label', 'cameraId', 'quality', 'lockEntity']
+assert list(row_fields) == ['label', 'cameraId', 'quality', 'lockEntity', 'ringEntity']
 assert row_fields['label']['required'] and row_fields['cameraId']['required'] and row_fields['cameraId']['choices'] == 'plugin'
 assert row_fields['quality']['options'] == ['low', 'medium', 'high'] and row_fields['quality']['default'] == 'medium'
 assert row_fields['lockEntity']['type'] == 'entity' and row_fields['lockEntity']['domain'] == 'lock' and row_fields['lockEntity']['default'] == ''
+for ring in (fields['ringEntity'], row_fields['ringEntity']):
+    assert ring['type'] == 'entity' and ring['domain'] == 'event' and ring['default'] == '', 'Ring entities are optional HA event entities'
+assert fields['ringEntity']['visibleWhen'] == {'key': 'connectionState', 'equals': 'validated'}
+assert fields['wakeOnRing']['type'] == 'boolean' and fields['wakeOnRing']['default'] is True and fields['wakeOnRing']['group'] == fields['ringEntity']['group']
+assert fields['wakeOnRing']['visibleWhen'] == {'key': 'connectionState', 'equals': 'validated'}
 assert manifest['minAppVersion'] == '2026.10.36', 'List rows with plugin choices need Kiosk Satellite 2026.10.36'
 assert fields['cameraAddress']['visibleWhen'] == {'key': 'connectionState', 'equals': 'internal'}
 # Conditions must reference an earlier non-secret field; hidden ancestors hide descendants.
@@ -101,6 +106,9 @@ for event in ('settings.button', 'settings.choices', 'settings.confirm', 'settin
 assert 'host.confirmSetup(' in remote_source and 'host.setupResult(' in remote_source and 'host.setSettingChoices(' in remote_source
 assert 'StreamPlayer' not in remote_source and 'Talkback(' not in remote_source and 'haCall(' not in remote_source
 plugin_source = (ROOT / 'src/net/protectsatellite/ProtectPlugin.java').read_text()
+assert 'if (RingWatch.wakes(response, !ringing.isEmpty(), snapshot.wakeOnRing)) wake();' in plugin_source, 'Only rings wake the screen'
+assert 'current.playing() && doorbell.is(shown)' in plugin_source and 'boolean playing() { return !disposed && !stopping && player != null; }' in viewer_source, 'A second ring keeps only a playing viewer'
+assert 'setup(reason, reason.isEmpty(), reason.isEmpty())' in plugin_source and 'RingWatch.setupInUse(openSetup != null, setupByUser, openSetup != null && openSetup.touched())' in plugin_source, 'Only Setup in use keeps rings out'
 assert plugin_source.count('public void onThemeChanged(') == 2, 'Both overlays handle host theme changes'
 assert all(s not in plugin_source for s in ('DiagnosticRun', 'diagnose(', 'showWindow(', 'publishStatusTile(')), 'No legacy debug commands or connection-test UI'
 assert [p.name for p in sorted((ROOT / 'src').rglob('*.java')) if '.log(' in p.read_text()] == ['PluginLog.java'], 'All logging goes through the redacting PluginLog'

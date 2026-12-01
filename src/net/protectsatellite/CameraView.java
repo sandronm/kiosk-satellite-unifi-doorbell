@@ -130,8 +130,9 @@ final class CameraView extends FrameLayout implements TextureView.SurfaceTexture
         return super.dispatchTouchEvent(event);
     }
     // Errors stay until the viewer closes. Optional information hides itself after a few seconds and never covers an error.
-    private void showMessage(String text, boolean error) {
-        if (disposed || !StatusMessages.shown(error, settings.statusMessages, statusError)) return;
+    private void showMessage(String text, boolean error) { showMessage(text, error, false); }
+    private void showMessage(String text, boolean error, boolean forced) {
+        if (disposed || !StatusMessages.shown(error, settings.statusMessages || forced, statusError)) return;
         removeCallbacks(hideStatus); statusError = error; status.setText(text);
         status.setTextColor(theme.color(error ? "error" : "onSurface")); status.setVisibility(VISIBLE);
         if (!error) postDelayed(hideStatus, 4000);
@@ -139,6 +140,13 @@ final class CameraView extends FrameLayout implements TextureView.SurfaceTexture
     private void hideInformation() { if (!statusError) status.setVisibility(GONE); }
     private void message(String text, boolean error) { post(() -> showMessage(text, error)); }
     void showError(String text) { message(text, true); }
+    /** Multi-doorbell notices show even when optional status messages are off. */
+    void showInfo(String text) { post(() -> showMessage(text, false, true)); }
+    void ringingAgain(String text) { post(() -> { if (!disposed) { userActivity(); showMessage(text, false, true); } }); }
+    /** From the plugin worker: a Talk session is starting, live or stopping. */
+    boolean talking() { return !disposed && transmitter != null; }
+    /** From the plugin worker: the stream is still playing, not stopped by a failure. */
+    boolean playing() { return !disposed && !stopping && player != null; }
     void lockStatus(String state, boolean busy) { post(() -> { if (!disposed) { lockState = state; lockBusy = busy; styleLock(); } }); }
     private void colorButton(ImageButton button, boolean red) {
         button.setBackgroundTintList(ColorStateList.valueOf(red ? 0xFFC62828 : 0xFF2E7D32));

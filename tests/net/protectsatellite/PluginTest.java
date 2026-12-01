@@ -8,7 +8,11 @@ import me.jxl.kiosk.plugins.*;
 /** Plugin lifecycle/remote trigger tests; never instantiate Android views or media. */
 final class PluginTest {
     static final class Host implements PluginHost {
-        final List<String> messages = new CopyOnWriteArrayList<>(), logs = new CopyOnWriteArrayList<>();
+        final List<String> messages = new CopyOnWriteArrayList<>(), logs = new CopyOnWriteArrayList<>(), subscriptions = new CopyOnWriteArrayList<>();
+        public void subscribe(String event) { subscriptions.add(event); }
+        public void unsubscribe(String event) { subscriptions.remove(event); }
+        final List<String> commands = new CopyOnWriteArrayList<>();
+        public void executeCommand(String command, Map<String, Object> arguments, CommandCallback callback) { commands.add(command); callback.onResult(true, null, null); }
         volatile Map<String, Object> saved;
         volatile OverlaySpec overlay;
         volatile String overlayKey;
@@ -40,7 +44,12 @@ final class PluginTest {
                 throw new AssertionError("Camera must remain a full-screen dismissible overlay"); checks++;
             if (!h.logs.contains("Command show")) throw new AssertionError("Commands are logged for diagnostics"); checks++;
             java.lang.reflect.Method openSetup = ProtectPlugin.class.getDeclaredMethod("setup", String.class, boolean.class); openSetup.setAccessible(true);
+            java.lang.reflect.Method failureSetup = ProtectPlugin.class.getDeclaredMethod("setup", String.class, boolean.class, boolean.class); failureSetup.setAccessible(true);
+            java.lang.reflect.Field byUser = ProtectPlugin.class.getDeclaredField("setupByUser"); byUser.setAccessible(true);
+            failureSetup.invoke(plugin, "Connection timed out; stopped audio and video", false, false);
+            if (!Boolean.FALSE.equals(byUser.get(plugin))) throw new AssertionError("Setup opened by a connection failure is not in use"); checks++;
             openSetup.invoke(plugin, "", true);
+            if (!Boolean.TRUE.equals(byUser.get(plugin))) throw new AssertionError("Setup opened by the user keeps rings out"); checks++;
             if (!"setup".equals(h.overlayKey)) throw new AssertionError("Viewer settings opens setup"); checks++;
             plugin.onEvent("overlay.closed", Collections.singletonMap("key", "setup"));
             if (!"camera".equals(h.overlayKey)) throw new AssertionError("Settings Back returns to configured viewer"); checks++;
@@ -81,6 +90,21 @@ final class PluginTest {
             plugin.execute("show", Collections.singletonMap("args", Collections.singletonList("Back door")));
             if (!"camera".equals(h.overlayKey) || h.overlay == null || ((Doorbells.Doorbell) shown.get(plugin)).primary() || !h.logs.contains("No doorbell named Back door; nothing opened"))
                 throw new AssertionError("Unknown doorbell names open nothing"); checks++;
+            // Ring entities open their doorbell without an HA automation, but never on the state reported at subscription.
+            config.put("ringEntity", "event.front"); gate2.put("ringEntity", "event.gate"); plugin.configure(config);
+            if (!h.subscriptions.containsAll(Arrays.asList("ha.entity.event.front", "ha.entity.event.gate"))) throw new AssertionError("Configured ring entities are watched"); checks++;
+            java.time.OffsetDateTime now = java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC);
+            plugin.onEvent("ks.ha.entity.event.gate", RingWatchTest.ring(now.minusHours(1).toString()));
+            if (h.overlay != null) throw new AssertionError("The current ring state never opens the viewer"); checks++;
+            plugin.onEvent("ks.ha.entity.event.gate", RingWatchTest.ring(now.toString()));
+            if (!"camera".equals(h.overlayKey) || h.overlay == null || ((Doorbells.Doorbell) shown.get(plugin)).row != 1)
+                throw new AssertionError("A new ring opens the doorbell that rang, even the second of two rows sharing a name"); checks++;
+            if (!h.commands.equals(Arrays.asList("screenOn", "stopScreensaver"))) throw new AssertionError("A ring wakes the screen before opening; commands do not"); checks++;
+            config.put("wakeOnRing", false); plugin.configure(config); h.commands.clear();
+            plugin.onEvent("ks.ha.entity.event.gate", RingWatchTest.ring(now.plusSeconds(1).toString()));
+            if (!"camera".equals(h.overlayKey) || h.overlay == null || !h.commands.isEmpty()) throw new AssertionError("Wake on ring can be turned off"); checks++;
+            config.remove("ringEntity"); gate2.remove("ringEntity"); plugin.configure(config);
+            if (h.subscriptions.contains("ha.entity.event.front") || h.subscriptions.contains("ha.entity.event.gate")) throw new AssertionError("Cleared ring entities are no longer watched"); checks++;
             plugin.execute("show", Collections.emptyMap());
             plugin.execute("hide", Collections.emptyMap());
             if (h.overlay != null) throw new AssertionError("Closing should remove camera overlay"); checks++;

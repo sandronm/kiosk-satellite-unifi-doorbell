@@ -112,6 +112,7 @@ public final class CoreTest {
         RemoteSetupTest.unit();
         DoorbellTest.run();
         DoorbellsTest.run();
+        RingWatchTest.run();
         HaLocksTest.run();
         AddressRoutingTest.run();
         h265Tests();

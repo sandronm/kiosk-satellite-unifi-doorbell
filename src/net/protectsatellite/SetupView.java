@@ -261,6 +261,10 @@ final class SetupView extends FrameLayout implements Application.ActivityLifecyc
     }
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
     void cancelWork() { controller.close(); }
+    private volatile boolean touched;
+    /** From the plugin worker: the user has touched this screen. */
+    boolean touched() { return touched; }
+    @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) { touched = true; return super.dispatchTouchEvent(event); }
     void dispose() { if (disposed) return; disposed = true; controller.close(); locks.closePicker(); key.setText(""); if (application != null) application.unregisterActivityLifecycleCallbacks(this); }
     @Override protected void onDetachedFromWindow() { dispose(); super.onDetachedFromWindow(); }
     public void onActivityPaused(Activity a) { controller.close(); post(() -> { dispose(); backgroundAction.run(); }); }
