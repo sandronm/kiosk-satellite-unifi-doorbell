@@ -65,10 +65,18 @@ assert next(s for s in manifest['settings'] if s['key'] == 'lockEntity')['domain
 assert set(manifest['capabilities']) == {'overlay', 'host.read', 'ha'}
 fields = {s['key']: s for s in manifest['settings']}
 assert fields['connectionState']['default'] == 'unvalidated'
-for key in ('cameraId', 'quality', 'sizing', 'viewport', 'controls', 'autoClose', 'controlSize', 'startMuted', 'muteWhileTalking', 'talkEnabled', 'talkLimit', 'lockEntity', 'statusMessages'):
+for key in ('cameraId', 'quality', 'sizing', 'viewport', 'controls', 'autoClose', 'controlSize', 'startMuted', 'muteWhileTalking', 'talkEnabled', 'talkLimit', 'lockEntity', 'statusMessages', 'doorbells'):
     assert fields[key]['visibleWhen'] == {'key': 'connectionState', 'equals': 'validated'}
 for key in ('horizontal', 'vertical'):
     assert fields[key]['visibleWhen'] == {'key': 'sizing', 'equals': 'Fill'}
+# Additional doorbells are optional rows; the top-level settings remain the default doorbell.
+assert fields['doorbells']['type'] == 'list' and fields['doorbells']['default'] == []
+row_fields = {f['key']: f for f in fields['doorbells']['fields']}
+assert list(row_fields) == ['label', 'cameraId', 'quality', 'lockEntity']
+assert row_fields['label']['required'] and row_fields['cameraId']['required'] and row_fields['cameraId']['choices'] == 'plugin'
+assert row_fields['quality']['options'] == ['low', 'medium', 'high'] and row_fields['quality']['default'] == 'medium'
+assert row_fields['lockEntity']['type'] == 'entity' and row_fields['lockEntity']['domain'] == 'lock' and row_fields['lockEntity']['default'] == ''
+assert manifest['minAppVersion'] == '2026.10.36', 'List rows with plugin choices need Kiosk Satellite 2026.10.36'
 assert fields['cameraAddress']['visibleWhen'] == {'key': 'connectionState', 'equals': 'internal'}
 # Conditions must reference an earlier non-secret field; hidden ancestors hide descendants.
 earlier = {}

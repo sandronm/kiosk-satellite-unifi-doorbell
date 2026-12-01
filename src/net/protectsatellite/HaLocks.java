@@ -41,6 +41,7 @@ final class HaLocks {
         if (host != null && !entity.isEmpty()) try { host.subscribe("ha.entity." + entity); subscribed = true; }
         catch (RuntimeException ignored) { listener.error("HA lock status is unavailable on this kiosk"); }
     }
+    synchronized String entity() { return entity; }
     private void publish() { listener.changed(state, busy); }
     synchronized void refresh() { publish(); }
     synchronized void event(String name, Map<String, Object> payload) {

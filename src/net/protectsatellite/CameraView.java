@@ -22,6 +22,7 @@ final class CameraView extends FrameLayout implements TextureView.SurfaceTexture
     private final Consumer<String> setupAction;
     private final TalkbackAddress.Save addressSave;
     private final java.util.function.BiConsumer<List<DiscoveredCamera>, List<String>> discovery;
+    private final boolean setupOnFailure;
     private final FrameLayout viewport;
     private final TextureView texture;
     private final TextView status;
@@ -46,10 +47,10 @@ final class CameraView extends FrameLayout implements TextureView.SurfaceTexture
     private final Runnable idleCheck = this::checkIdle;
     private final Runnable hideStatus = this::hideInformation;
 
-    CameraView(Context context, KsTheme theme, Settings settings, Runnable closeAction, Consumer<String> setupAction, TalkbackAddress.Save addressSave, Runnable toggleLock, java.util.function.BiConsumer<List<DiscoveredCamera>, List<String>> discovery) {
+    CameraView(Context context, KsTheme theme, Settings settings, Runnable closeAction, Consumer<String> setupAction, TalkbackAddress.Save addressSave, Runnable toggleLock, java.util.function.BiConsumer<List<DiscoveredCamera>, List<String>> discovery, boolean setupOnFailure) {
         super(context); this.theme = theme; this.settings = settings; this.closeAction = closeAction; this.setupAction = setupAction; this.addressSave = addressSave; listeningMuted = settings.startMuted;
         idleTimer = new IdleTimeout(settings.autoCloseSeconds, android.os.SystemClock.uptimeMillis());
-        this.discovery = discovery;
+        this.discovery = discovery; this.setupOnFailure = setupOnFailure;
         music = new MusicFocus(context, () -> { audioInterrupted = true; listeningMuted = true; styleListen(); endTalk(); applyMute(); message("Audio interrupted — tap Listen to resume", false); });
         setBackgroundColor(Color.BLACK); setKeepScreenOn(true); setClickable(true);
         viewport = new FrameLayout(context); viewport.setClipChildren(true); addView(viewport, new LayoutParams(-1, -1, Gravity.CENTER));
@@ -215,6 +216,8 @@ final class CameraView extends FrameLayout implements TextureView.SurfaceTexture
             public void size(int width, int height) { postPlayback(token, () -> { videoWidth = width; videoHeight = height; layoutImage(); }); }
             public void failed() { stopTalkForPlayback(token); postPlayback(token, () -> { playbackCallbacks.next(); if (player != null) { player.close(); player = null; } endTalk(); music.close(); talk.setEnabled(false); }); }
             public void connectionFailed(String reason) {
+                // Setup edits the default doorbell, so an additional doorbell keeps its error in the viewer.
+                if (!setupOnFailure) { failed(); return; }
                 stopTalkForPlayback(token);
                 postPlayback(token, () -> { dispose(); setupAction.accept(reason); });
             }

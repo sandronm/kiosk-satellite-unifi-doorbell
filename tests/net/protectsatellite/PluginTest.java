@@ -53,16 +53,38 @@ final class PluginTest {
             // microphone APIs. The real callback receives only a validated IP.
             java.lang.reflect.Field generation = ProtectPlugin.class.getDeclaredField("generation"); generation.setAccessible(true);
             int token = ((java.util.concurrent.atomic.AtomicInteger) generation.get(plugin)).get();
-            java.lang.reflect.Method remember = ProtectPlugin.class.getDeclaredMethod("rememberAddress", Settings.class, String.class, int.class); remember.setAccessible(true);
-            if (!Boolean.TRUE.equals(remember.invoke(plugin, new Settings(config), "10.0.1.20", token)))
+            java.lang.reflect.Method remember = ProtectPlugin.class.getDeclaredMethod("rememberAddress", Settings.class, String.class, int.class, boolean.class); remember.setAccessible(true);
+            if (!Boolean.TRUE.equals(remember.invoke(plugin, new Settings(config), "10.0.1.20", token, true)))
                 throw new AssertionError("Current Talk destination should save without prompting"); checks++;
             if (!"10.0.1.20".equals(h.saved.get("cameraAddress")) || !config.get("apiKey").equals(h.saved.get("apiKey")) || !Integer.valueOf(65).equals(h.saved.get("vertical")))
                 throw new AssertionError("Learned destination save lost unrelated settings"); checks++;
             if (h.saved.values().stream().anyMatch(v -> String.valueOf(v).startsWith("rtp://") || String.valueOf(v).startsWith("udp://")))
                 throw new AssertionError("Must not save session URLs"); checks++;
+            // Additional doorbells: a link argument opens a row, which talks without replacing the default's address.
+            Map<String, Object> gate = new HashMap<>(); gate.put("label", "Gate"); gate.put("cameraId", "cam2"); gate.put("quality", "low"); gate.put("lockEntity", "");
+            Map<String, Object> gate2 = new HashMap<>(gate); gate2.put("cameraId", "cam3");
+            config.put(Doorbells.LIST, Arrays.asList(gate, gate2)); config.put("cameraAddress", "10.0.1.20"); plugin.configure(config);
+            java.lang.reflect.Field shown = ProtectPlugin.class.getDeclaredField("shown"); shown.setAccessible(true);
+            plugin.execute("show", Collections.singletonMap("args", Collections.singletonList("gate")));
+            if (!"camera".equals(h.overlayKey) || ((Doorbells.Doorbell) shown.get(plugin)).row != 0)
+                throw new AssertionError("A link argument opens the first doorbell with that name"); checks++;
+            plugin.execute("show", Collections.singletonMap("args", Collections.singletonList("cam3")));
+            openSetup.invoke(plugin, "", true); closeSetup.invoke(plugin, setupToken.getInt(plugin), true);
+            if (!"camera".equals(h.overlayKey) || ((Doorbells.Doorbell) shown.get(plugin)).row != 1 || !((Doorbells.Doorbell) shown.get(plugin)).cameraId.equals("cam3"))
+                throw new AssertionError("Setup returns to the second of two rows sharing a name"); checks++;
+            plugin.execute("show", Collections.singletonMap("args", Collections.singletonList("gate")));
+            if (!h.logs.contains("Opening Gate with the low stream")) throw new AssertionError("The chosen doorbell is logged"); checks++;
+            token = ((java.util.concurrent.atomic.AtomicInteger) generation.get(plugin)).get();
+            Settings row = new Settings(Doorbells.effective(config, Doorbells.select(config, "Gate")));
+            if (!Boolean.TRUE.equals(remember.invoke(plugin, row, "10.0.1.30", token, false)) || !"10.0.1.20".equals(h.saved.get("cameraAddress")))
+                throw new AssertionError("Additional doorbell Talk is allowed without saving its address over the default"); checks++;
+            plugin.execute("show", Collections.singletonMap("args", Collections.singletonList("Back door")));
+            if (!"camera".equals(h.overlayKey) || h.overlay == null || ((Doorbells.Doorbell) shown.get(plugin)).primary() || !h.logs.contains("No doorbell named Back door; nothing opened"))
+                throw new AssertionError("Unknown doorbell names open nothing"); checks++;
+            plugin.execute("show", Collections.emptyMap());
             plugin.execute("hide", Collections.emptyMap());
             if (h.overlay != null) throw new AssertionError("Closing should remove camera overlay"); checks++;
-            if (!Boolean.FALSE.equals(remember.invoke(plugin, new Settings(config), "10.0.1.99", token)) || !"10.0.1.20".equals(h.saved.get("cameraAddress")))
+            if (!Boolean.FALSE.equals(remember.invoke(plugin, new Settings(config), "10.0.1.99", token, true)) || !"10.0.1.20".equals(h.saved.get("cameraAddress")))
                 throw new AssertionError("Cancelled viewer must reject late destination saves"); checks++;
             // Changing consoles revokes a previously accepted/manual API pin.
             config.put("console", "different-console.example"); config.put("certificatePinConsole", connection.get("console"));

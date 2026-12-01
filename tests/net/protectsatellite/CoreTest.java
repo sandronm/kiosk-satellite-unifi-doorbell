@@ -111,6 +111,7 @@ public final class CoreTest {
         IdleTimeoutTest.run();
         RemoteSetupTest.unit();
         DoorbellTest.run();
+        DoorbellsTest.run();
         HaLocksTest.run();
         AddressRoutingTest.run();
         h265Tests();

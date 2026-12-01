@@ -10,13 +10,15 @@ import me.jxl.kiosk.plugins.PluginHost;
  */
 final class RemoteSetupAdapter implements AutoCloseable {
     interface Save { boolean apply(Settings source, Map<String, Object> patch); }
+    // Additional doorbell rows share the default doorbell's discovered list.
+    static final String ROW_CAMERAS = Doorbells.LIST + ".cameraId";
     private PluginHost host;
     private final Save save;
     private final SetupController.Factory factory;
     private Settings known;
     private boolean closed;
     private boolean connected;
-    private boolean controlsAvailable;
+    private boolean controlsAvailable, rowChoicesRefused;
     private Run active;
     private final ExecutorService events = Executors.newSingleThreadExecutor(r -> { Thread t = new Thread(r, "protect-remote-setup"); t.setDaemon(true); return t; });
     private static final class Run {
@@ -28,7 +30,7 @@ final class RemoteSetupAdapter implements AutoCloseable {
     RemoteSetupAdapter(PluginHost host, Map<String, Object> values, Save save) { this(host, values, save, SetupController.NETWORK); }
     RemoteSetupAdapter(PluginHost host, Map<String, Object> values, Save save, SetupController.Factory factory) {
         this.host = host; this.save = save; this.factory = factory; known = new Settings(values);
-        choices("cameraId", Collections.emptyList(), Collections.emptyList()); choices("quality", Collections.emptyList(), Collections.emptyList());
+        cameras(Collections.emptyList(), Collections.emptyList()); choices("quality", Collections.emptyList(), Collections.emptyList());
         connectionState(known, false);
     }
     private void connectionState(Settings source, boolean ready) {
@@ -42,15 +44,22 @@ final class RemoteSetupAdapter implements AutoCloseable {
         try { host.setSettingChoices(key, ids.toArray(new String[0]), labels.toArray(new String[0])); controlsAvailable = true; }
         catch (LinkageError | UnsupportedOperationException ignored) { /* Old stock KS: keep native setup. */ }
     }
+    private void cameras(List<String> ids, List<String> labels) {
+        choices("cameraId", ids, labels);
+        if (host == null || rowChoicesRefused) return;
+        // A host that refuses row choices must not stop the plugin or the default doorbell's setup.
+        try { host.setSettingChoices(ROW_CAMERAS, ids.toArray(new String[0]), labels.toArray(new String[0])); }
+        catch (RuntimeException | LinkageError e) { rowChoicesRefused = true; PluginLog.info("Additional doorbell picker unavailable on this host (" + e.getClass().getSimpleName() + ")"); }
+    }
     synchronized void discovered(Settings source, List<DiscoveredCamera> cameras, List<String> streams) {
         if (closed || active != null || !save.apply(source, Collections.emptyMap())) return;
         List<String> ids = new ArrayList<>(), labels = new ArrayList<>();
         for (DiscoveredCamera camera : cameras) { if (ids.size() == 200) break; ids.add(camera.id); labels.add(DisplayText.singleLine(camera.name, 80)); }
-        choices("cameraId", ids, labels); choices("quality", streams, streams); connectionState(source, true);
+        cameras(ids, labels); choices("quality", streams, streams); connectionState(source, true);
     }
     synchronized void failed(Settings source) {
         if (closed || active != null || !save.apply(source, Collections.emptyMap())) return;
-        connectionState(source, false); choices("cameraId", Collections.emptyList(), Collections.emptyList()); choices("quality", Collections.emptyList(), Collections.emptyList());
+        connectionState(source, false); cameras(Collections.emptyList(), Collections.emptyList()); choices("quality", Collections.emptyList(), Collections.emptyList());
     }
     synchronized void configured(Map<String, Object> values) {
         if (closed) return;
@@ -59,7 +68,7 @@ final class RemoteSetupAdapter implements AutoCloseable {
         boolean camera = !known.cameraId.equals(next.cameraId);
         if (connection || camera) {
             end("error", "Connection or doorbell changed — validate again");
-            if (connection) choices("cameraId", Collections.emptyList(), Collections.emptyList());
+            if (connection) cameras(Collections.emptyList(), Collections.emptyList());
             choices("quality", Collections.emptyList(), Collections.emptyList());
         }
         known = next;
@@ -81,7 +90,7 @@ final class RemoteSetupAdapter implements AutoCloseable {
             return true;
         }
         boolean button = "settings.button".equals(name) && "validateConnection".equals(payload.get("id"));
-        boolean refresh = "settings.choices".equals(name) && ("cameraId".equals(payload.get("key")) || "quality".equals(payload.get("key")) || "connectionState".equals(payload.get("key")));
+        boolean refresh = "settings.choices".equals(name) && ("cameraId".equals(payload.get("key")) || "quality".equals(payload.get("key")) || "connectionState".equals(payload.get("key")) || ROW_CAMERAS.equals(payload.get("key")));
         if (!button && !refresh) return false;
         if (id.isEmpty() || id.length() > 128) return true;
         end("error", "Replaced by another setup request");
@@ -142,7 +151,7 @@ final class RemoteSetupAdapter implements AutoCloseable {
             if (ids.size() == 200) break;
             ids.add(camera.id); labels.add(DisplayText.singleLine(camera.name, 80));
         }
-        choices("cameraId", ids, labels);
+        cameras(ids, labels);
         List<String> qualities = new ArrayList<>();
         if (run.discoveringStreams) for (String quality : state.streams) if (Arrays.asList("low", "medium", "high").contains(quality)) qualities.add(quality);
         choices("quality", qualities, qualities);

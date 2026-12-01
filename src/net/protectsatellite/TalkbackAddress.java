@@ -8,8 +8,10 @@ import java.util.*;
 final class TalkbackAddress {
     interface Save { boolean remember(Settings source, String address); }
     static boolean current(Settings source, Settings current) {
-        return source.console.equals(current.console) && source.cameraId.equals(current.cameraId) && source.apiKey.equals(current.apiKey)
-            && source.certificatePin.equals(current.certificatePin);
+        return sameConnection(source, current) && source.cameraId.equals(current.cameraId);
+    }
+    static boolean sameConnection(Settings source, Settings current) {
+        return source.console.equals(current.console) && source.apiKey.equals(current.apiKey) && source.certificatePin.equals(current.certificatePin);
     }
     static Map<String, Object> changedSelection(Map<String, Object> incoming, Settings previous) {
         Map<String, Object> next = new HashMap<>(incoming);
