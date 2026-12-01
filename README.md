@@ -12,9 +12,12 @@ on your own device before relying on the plugin.
 ## Requirements
 
 - Android 8.0/API 26 or newer, with suitable H.264 or H.265 decoding support.
-- Stock Kiosk Satellite with plugin SDK 1 and native overlay support.
-  **2026.10.31 or newer is recommended** for guided settings on the kiosk and in
-  Remote Admin. Earlier compatible hosts retain the native setup screen.
+- Stock Kiosk Satellite with plugin SDK 1 and native overlay support,
+  **2026.10.36 or newer** (declared as the plugin's minimum version) for guided
+  settings and additional doorbells. Opening a named doorbell from a dashboard
+  link needs **2026.11.16 or newer**.
+- Version 1.1.0 adds the `host.control` capability. It is used only to turn the
+  screen on and close the screensaver when a ring opens a doorbell.
 - A UniFi Protect console with the public Integration API and a separate,
   revocable API key permitted to view the doorbell and negotiate Talk sessions.
   Available permission names depend on your Protect version.
@@ -109,10 +112,49 @@ only its validated numeric address is saved internally.
   10 minutes and Off available. Touches and control activation reset the timer.
   Talk suspends it; a fresh interval begins after transmission has stopped.
 - **Listening during Talk:** can be muted to reduce feedback.
+- **Show status messages:** off by default, when the viewer shows errors only.
+  On, it also shows stream and Talk progress for a few seconds. Errors always
+  show and stay until the viewer closes.
 
 The plugin requests Android audio focus so other apps may lower or pause their
 audio. **This does not duck or mute Kiosk Satellite's built-in music.** It does
 not change saved volume levels or pause music groups.
+
+## Additional doorbells
+
+The settings above define the **default doorbell**. With one doorbell, leave
+**Additional doorbells** empty: nothing changes.
+
+To serve more doorbells from the same Protect console on one kiosk, add a row
+under **Additional doorbells** for each one:
+
+- **Name:** used in dashboard links, messages and the plugin log, for example `Gate`.
+- **Doorbell:** picked from the doorbells found by validation. Use **Refresh**
+  if the list is empty.
+- **Enabled stream:** low, medium or high. Choose a stream enabled in Protect;
+  the viewer reports a disabled stream and never changes quality.
+- **Door lock** and **Ring event:** optional, as for the default doorbell below.
+
+The connection, display, audio and Talk settings are shared. Rows only replace
+the doorbell, stream and lock. **Open Protect doorbell** without an argument
+always opens the default doorbell. To open another one, pass its name (any
+case) or Protect camera ID as the first argument. The default doorbell can also
+be named by its camera ID. Names are matched before camera IDs. If two rows
+share a name, a link opens the first one; use the camera ID to open the other.
+Rings, and returning from Setup, always use the exact row.
+
+- From a dashboard button: `ks://plugin/protect-camera/show/Gate`. Encode spaces
+  in names as `%20`.
+- From the Kiosk Satellite remote API's plugin command, with `args` such as
+  `["Gate"]`.
+
+An unknown name opens nothing and is written to the plugin log, so a mistyped
+link never shows another door's lock button. Gestures, the kiosk drawer and the
+Home Assistant button cannot pass an argument, so they open the default
+doorbell; use ring events below for the others. One viewer is shown at a time.
+Talk works for every doorbell; only the default doorbell's learned talkback
+address is saved. Setup edits the default doorbell, so when an additional
+doorbell cannot connect its viewer shows the error instead of opening Setup.
 
 ## Optional Home Assistant door lock
 
@@ -138,6 +180,40 @@ call `button.press` on that satellite's exposed plugin Open button. Use the
 actual entities from your installation. Add the satellite's supported screen-on
 action if needed. The plugin does not create automations or change dashboards.
 
+Alternatively, choose the doorbell event entity that the Home Assistant UniFi
+Protect integration creates for each doorbell as **Doorbell ring event**
+(default doorbell) or **Ring event** (additional doorbells). The plugin then
+follows these entities through Kiosk Satellite's Home Assistant connection and
+opens the doorbell that rang, without an automation. Leave them blank to keep
+using an automation; do not use both for the same doorbell.
+
+Only a new press opens the viewer. The state reported when the plugin starts
+watching, and the first state after Kiosk Satellite reconnects to Home
+Assistant, are only references: a press restored after a Home Assistant restart,
+or missed while disconnected, never opens the viewer late. An entity that has
+never fired is `unknown`; if Kiosk Satellite is connected to Home Assistant when
+the plugin starts following it, its first press opens the viewer. Otherwise
+that first press only becomes the reference. UniFi Protect entities report
+an `event_type`, and only `ring` counts; another event entity without
+`event_type` counts every new event. The kiosk's clock is not used. At most 15
+ring entities are watched.
+
+**Wake the screen on ring**, on by default, turns the screen on and closes the
+screensaver when a ring opens a doorbell or rings again for the one shown, since
+the viewer otherwise stays under the screensaver. A ring kept out by live Talk
+or a Setup in use does not wake it, and opening from a command or link never
+does.
+
+A ring replaces the open viewer, so the latest ring wins, with three
+exceptions. A ring for the doorbell already shown keeps its viewer while the
+stream plays, says it is ringing again and restarts the auto-close timer; after
+a stream failure it reconnects. While Talk is starting or live, the viewer stays
+and names the doorbell that is ringing. While a Setup you opened or touched is
+on screen, a ring is only logged so edits are not lost; a Setup that opened by
+itself after a connection failure is replaced. These notices show even when status
+messages are off. Opening a doorbell from a command or link always replaces the
+viewer.
+
 The **Close Protect doorbell** action closes the viewer, stopping playback and
 Talk, the same as its Close button. Expose it too to close the viewer from an
 automation, for example once the door has been opened.
@@ -159,14 +235,21 @@ automation, for example once the door has been opened.
 - No microphone recordings are written to disk. Protect may finish an in-flight
   session request after cancellation; local capture and transmission stay stopped,
   and the transient server session is left to expire.
-- One selected doorbell per satellite. H.264/H.265 video and AAC-LC listening are
-  supported within device capabilities. Talk uses negotiated AAC/UDP or Opus/RTP.
+- One viewer at a time per satellite: a default doorbell plus optional
+  additional doorbells on the same Protect console. H.264/H.265 video and
+  AAC-LC listening are supported within device capabilities. Talk uses negotiated AAC/UDP or Opus/RTP.
   Unsupported codecs or stream formats fail explicitly. There is no transcoding,
   SRTP support or automatic reconnection. Opus talkback needs an Opus encoder,
   which stock Android only provides from Android 10; older devices report that
   limitation instead of connecting.
 - High-quality streams may exceed the device's decoder capabilities. Software
   fallback may be slow; selecting medium or low quality may be necessary.
+- The `host.control` capability is used only to turn the screen on and close
+  the screensaver when a ring opens a doorbell, and only with **Wake the screen
+  on ring**. Commands, links and setup never use it.
+- The plugin writes diagnostics to the Kiosk Satellite plugin log: commands,
+  stream codecs, Talk codec and encoder, ring decisions and failure reasons.
+  It never logs the API key, tokens or stream and session URLs.
 - Simultaneous microphone use by KS voice features or other apps can conflict.
   Long-running stability, latency and echo performance require device testing.
 
