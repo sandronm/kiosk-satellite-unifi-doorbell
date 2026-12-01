@@ -23,6 +23,8 @@ public final class CoreTest {
         Map<String, Object> m = new HashMap<>();
         Settings defaults = new Settings(m);
         check(!defaults.talkEnabled && defaults.startMuted, "Safe defaults");
+        check(!defaults.statusMessages && StatusMessages.shown(true, false, false) && !StatusMessages.shown(false, false, false), "By default the viewer shows errors only");
+        check(StatusMessages.shown(false, true, false) && !StatusMessages.shown(false, true, true) && StatusMessages.shown(true, true, true), "Opt-in status messages never cover an error");
         check(defaults.viewport.equals("Auto"), "Adaptive viewport default");
         rejects(defaults::requireConnection, "empty connection");
         for (String bad : new String[] {"http://console", "https://u:p@console", "https://console/path", "https://console?key=x", "https://console#x", "file:///etc/passwd"}) {

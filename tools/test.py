@@ -54,7 +54,9 @@ assert 'button("Close")' in viewer_source and 'button("Back")' not in viewer_sou
 assert 'MICROPHONE LIVE' not in viewer_source and 'private final TextView microphone' not in viewer_source
 assert 'ImageView.ScaleType.CENTER_INSIDE' in viewer_source and 'setCompoundDrawables' not in viewer_source
 assert 'theme.icon(name' in viewer_source and 'colorButton(talk, highlighted)' in viewer_source
-assert 'status.setVisibility(GONE)' in viewer_source and 'if (!disposed && error)' in viewer_source
+assert 'status.setVisibility(GONE)' in viewer_source and 'StatusMessages.shown(error, settings.statusMessages, statusError)' in viewer_source, 'Errors only, unless status messages are enabled'
+assert 'if (!error) postDelayed(hideStatus, 4000);' in viewer_source and 'removeCallbacks(hideStatus)' in viewer_source, 'Information auto-hides; errors persist'
+assert next(s for s in manifest['settings'] if s['key'] == 'statusMessages')['default'] is False, 'Status messages are opt-in'
 assert 'doorLock.setVisibility(' in viewer_source and 'lockState' in viewer_source
 assert next(s for s in manifest['settings'] if s['key'] == 'controls')['default'] == 'Top'
 assert next(s for s in manifest['settings'] if s['key'] == 'sizing')['default'] == 'Stretch'
@@ -63,7 +65,7 @@ assert next(s for s in manifest['settings'] if s['key'] == 'lockEntity')['domain
 assert set(manifest['capabilities']) == {'overlay', 'host.read', 'ha'}
 fields = {s['key']: s for s in manifest['settings']}
 assert fields['connectionState']['default'] == 'unvalidated'
-for key in ('cameraId', 'quality', 'sizing', 'viewport', 'controls', 'autoClose', 'controlSize', 'startMuted', 'muteWhileTalking', 'talkEnabled', 'talkLimit', 'lockEntity'):
+for key in ('cameraId', 'quality', 'sizing', 'viewport', 'controls', 'autoClose', 'controlSize', 'startMuted', 'muteWhileTalking', 'talkEnabled', 'talkLimit', 'lockEntity', 'statusMessages'):
     assert fields[key]['visibleWhen'] == {'key': 'connectionState', 'equals': 'validated'}
 for key in ('horizontal', 'vertical'):
     assert fields[key]['visibleWhen'] == {'key': 'sizing', 'equals': 'Fill'}

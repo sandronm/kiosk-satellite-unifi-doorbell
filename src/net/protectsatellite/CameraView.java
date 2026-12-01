@@ -44,6 +44,7 @@ final class CameraView extends FrameLayout implements TextureView.SurfaceTexture
     private final Runnable talkTimeout = this::endTalk;
     private final IdleTimeout idleTimer;
     private final Runnable idleCheck = this::checkIdle;
+    private final Runnable hideStatus = this::hideInformation;
 
     CameraView(Context context, KsTheme theme, Settings settings, Runnable closeAction, Consumer<String> setupAction, TalkbackAddress.Save addressSave, Runnable toggleLock, java.util.function.BiConsumer<List<DiscoveredCamera>, List<String>> discovery) {
         super(context); this.theme = theme; this.settings = settings; this.closeAction = closeAction; this.setupAction = setupAction; this.addressSave = addressSave; listeningMuted = settings.startMuted;
@@ -127,7 +128,14 @@ final class CameraView extends FrameLayout implements TextureView.SurfaceTexture
         if (event.getActionMasked() == MotionEvent.ACTION_DOWN) userActivity();
         return super.dispatchTouchEvent(event);
     }
-    private void showMessage(String text, boolean error) { if (!disposed && error) { statusError = true; status.setText(text); status.setTextColor(theme.color("error")); status.setVisibility(VISIBLE); } }
+    // Errors stay until the viewer closes. Optional information hides itself after a few seconds and never covers an error.
+    private void showMessage(String text, boolean error) {
+        if (disposed || !StatusMessages.shown(error, settings.statusMessages, statusError)) return;
+        removeCallbacks(hideStatus); statusError = error; status.setText(text);
+        status.setTextColor(theme.color(error ? "error" : "onSurface")); status.setVisibility(VISIBLE);
+        if (!error) postDelayed(hideStatus, 4000);
+    }
+    private void hideInformation() { if (!statusError) status.setVisibility(GONE); }
     private void message(String text, boolean error) { post(() -> showMessage(text, error)); }
     void showError(String text) { message(text, true); }
     void lockStatus(String state, boolean busy) { post(() -> { if (!disposed) { lockState = state; lockBusy = busy; styleLock(); } }); }
@@ -161,9 +169,7 @@ final class CameraView extends FrameLayout implements TextureView.SurfaceTexture
                 return !disposed && !stopping && transmitter == session[0] && addressSave.remember(settings, address);
             }
             public void status(String text, boolean error) { post(() -> {
-                if (!disposed && !stopping && transmitter == session[0] && talkState.active()) {
-                    if (error) showMessage(text, true);
-                }
+                if (!disposed && !stopping && transmitter == session[0] && talkState.active()) showMessage(text, error);
             }); }
             public void microphoneActive() { post(() -> {
                 if (!disposed && !stopping && transmitter == session[0]) { talkState.microphoneActive(); updateTalkButton(); }
@@ -229,7 +235,7 @@ final class CameraView extends FrameLayout implements TextureView.SurfaceTexture
     }
     void dispose() {
         if (disposed) return; disposed = true; stopTransports(); endTalk();
-        removeCallbacks(idleCheck);
+        removeCallbacks(idleCheck); removeCallbacks(hideStatus);
         if (player != null) { player.close(); player = null; }
         if (application != null) application.unregisterActivityLifecycleCallbacks(this);
         setKeepScreenOn(false);

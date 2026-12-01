@@ -9,7 +9,7 @@ final class Settings {
     final String apiKey, certificatePin, cameraId, cameraAddress, quality, sizing, viewport, controls, lockEntity, autoClose;
     final float horizontal, vertical;
     final int controlSize, talkLimit, autoCloseSeconds;
-    final boolean startMuted, muteWhileTalking, talkEnabled;
+    final boolean startMuted, muteWhileTalking, talkEnabled, statusMessages;
 
     Settings(Map<String, Object> m) {
         try {
@@ -56,6 +56,7 @@ final class Settings {
         startMuted = flag(m, "startMuted", true);
         muteWhileTalking = flag(m, "muteWhileTalking", true);
         talkEnabled = flag(m, "talkEnabled", false);
+        statusMessages = flag(m, "statusMessages", false);
     }
     void requireConnection() {
         if (console.getHost().endsWith(".invalid") || apiKey.isEmpty())
